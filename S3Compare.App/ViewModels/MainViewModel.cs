@@ -73,6 +73,7 @@ public class MainViewModel : INotifyPropertyChanged
     private int _maxConcurrentContentChecks = ScanPerformanceOptions.DefaultMaxConcurrentContentChecks;
     private int _maxDiscoveryRequests = ScanPerformanceOptions.DefaultMaxDiscoveryRequests;
     private int _maxPlanningSeconds = ScanPerformanceOptions.DefaultMaxPlanningSeconds;
+    private int _transientRetrySeconds = ScanPerformanceOptions.DefaultTransientRetrySeconds;
     private bool _enableRangeSplitting = true;
 
     // Checkpoint & Resume state (NO credentials/keys saved)
@@ -446,6 +447,12 @@ public class MainViewModel : INotifyPropertyChanged
         set => SetField(ref _maxPlanningSeconds, value);
     }
 
+    public int TransientRetrySeconds
+    {
+        get => _transientRetrySeconds;
+        set => SetField(ref _transientRetrySeconds, value);
+    }
+
     public bool EnableRangeSplitting
     {
         get => _enableRangeSplitting;
@@ -461,6 +468,7 @@ public class MainViewModel : INotifyPropertyChanged
         MaxConcurrentContentChecks = MaxConcurrentContentChecks,
         MaxDiscoveryRequests = MaxDiscoveryRequests,
         MaxPlanningSeconds = MaxPlanningSeconds,
+        TransientRetrySeconds = TransientRetrySeconds,
         EnableRangeSplitting = EnableRangeSplitting
     };
 

@@ -43,6 +43,10 @@ public static class DiagnosticsFormatter
             sb.AppendLine("In flight        : none");
         }
         if (includeIssues) AppendIssues(sb, s.Issues);
+        if (!string.IsNullOrEmpty(s.NetworkCheck))
+        {
+            sb.AppendLine("Network check    : " + s.NetworkCheck.Replace("\n", "\n                   "));
+        }
         if (includePartitions)
         {
             sb.AppendLine("Partitions (index | lower | upper | state | last completed key | objects compared):");

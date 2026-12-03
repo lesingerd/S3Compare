@@ -312,6 +312,9 @@ public class BucketComparisonEngine
         using var heartbeatCts = new CancellationTokenSource();
         Task? heartbeatTask = null;
 
+        bool realClients = false;
+        _networkCheck = null;
+        lock (_outageLog) _outageLog.Clear();
         _abandoned = false;
         _phase = "Starting";
         _plannerProgress = null;
@@ -338,8 +341,10 @@ public class BucketComparisonEngine
                     int connections = _options.RequiredConnectionsPerServer + 4;
                     _clientA = S3ClientFactory.CreateClient(_configA!, connections, maxErrorRetry: 0);
                     _clientB = S3ClientFactory.CreateClient(_configB!, connections, maxErrorRetry: 0);
-                    listerA = new AmazonS3Lister(_clientA);
-                    listerB = new AmazonS3Lister(_clientB);
+                    var outageWindow = TimeSpan.FromSeconds(Math.Max(0, _options.TransientRetrySeconds));
+                    listerA = new AmazonS3Lister(_clientA, outageWindow: outageWindow, report: m => ReportOutage("A", m));
+                    listerB = new AmazonS3Lister(_clientB, outageWindow: outageWindow, report: m => ReportOutage("B", m));
+                    realClients = true;
                 }
 
                 if (listerA == null || DiagnosticsLogDirectory != null)
@@ -353,6 +358,13 @@ public class BucketComparisonEngine
                 // Every request, from the planner and the scan, is metered, tracked while in flight and cancellable
                 listerA = new MeteredLister(listerA!, "A", _metricsA, _inFlight, _issues);
                 listerB = new MeteredLister(listerB!, "B", _metricsB, _inFlight, _issues);
+            }
+
+            if (realClients)
+            {
+                SetStep("Checking the network path to the endpoints");
+                RaiseProgress();
+                await CheckNetworkPathAsync("at scan start", scanCts.Token).ConfigureAwait(false);
             }
 
             heartbeatTask = Task.Run(() => RunHeartbeatAsync(heartbeatCts.Token));
@@ -533,6 +545,8 @@ public class BucketComparisonEngine
         {
             if (ex is not OperationCanceledException && !_issues.HasFailed)
                 _issues.Add(IssueOutcome.Failed, $"scan failed: {ex.GetType().Name}: {ex.Message} \u2014 the scan was stopped");
+            if (realClients && ex is not OperationCanceledException && IsConnectionFailure(ex))
+                await CheckNetworkPathAsync("after the connection failure", CancellationToken.None).ConfigureAwait(false);
             if (diagnosticsLogger != null && ex is not OperationCanceledException)
             {
                 await diagnosticsLogger.LogErrorAsync("ScanExecution", ex).ConfigureAwait(false);
@@ -1587,6 +1601,95 @@ public class BucketComparisonEngine
         stats.Issues = _issues.Snapshot();
     }
 
+    /// <summary>
+    /// Probes the path to each bucket's endpoint (once per distinct endpoint): DNS, proxy, TCP connect and TLS handshake with
+    /// the certificate presented. The result is shown in the Diagnostics panel ("Network check") and written to the
+    /// diagnostics log; a failed step is also a DEGRADED issue. Bounded to about 25 s; never throws.
+    /// </summary>
+    private async Task CheckNetworkPathAsync(string when, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var targets = new List<(string Side, Uri Uri)> { ("Bucket A", NetworkProbe.EndpointUri(_configA!)) };
+            var uriB = NetworkProbe.EndpointUri(_configB!);
+            if (targets[0].Uri.Authority.Equals(uriB.Authority, StringComparison.OrdinalIgnoreCase))
+                targets[0] = ("Buckets A and B", targets[0].Uri);
+            else
+                targets.Add(("Bucket B", uriB));
+
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(25));
+            var reports = await Task.WhenAll(targets.Select(t => NetworkProbe.ProbeAsync(t.Uri, cts.Token))).ConfigureAwait(false);
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine($"{when} ({DateTime.Now:HH:mm:ss}):");
+            for (int i = 0; i < targets.Count; i++)
+            {
+                bool ok = reports[i].Contains("RESULT: OK", StringComparison.Ordinal);
+                sb.AppendLine($"  {targets[i].Side}:");
+                foreach (var line in reports[i].Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0))
+                    sb.AppendLine($"    {line}");
+                string oneLine = string.Join(" | ", reports[i].Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0));
+                _diag?.Log($"Network check {when}, {targets[i].Side}: {oneLine}");
+                if (!ok)
+                {
+                    string result = reports[i].Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.StartsWith("RESULT:", StringComparison.Ordinal)) ?? "a step failed";
+                    _issues.Add(IssueOutcome.Degraded, $"network check {when}, {targets[i].Side} ({targets[i].Uri.Host}): {result} (all steps: Diagnostics > Network check)");
+                }
+            }
+            _networkCheck = sb.ToString().TrimEnd();
+        }
+        catch (Exception ex)
+        {
+            _networkCheck = $"{when}: could not run ({ex.GetType().Name}: {ex.Message})";
+            _diag?.Log($"Network check {when} could not run: {ex.GetType().Name}: {ex.Message}");
+        }
+        RaiseProgress();
+    }
+
+    /// <summary>True when the exception (or an inner one) is a network/transport failure rather than an S3 or data error.</summary>
+    internal static bool IsConnectionFailure(Exception ex)
+    {
+        for (var e = ex; e != null; e = e.InnerException)
+        {
+            if (e is IOException or System.Net.Sockets.SocketException or System.Net.Http.HttpRequestException or System.Security.Authentication.AuthenticationException or TimeoutException)
+                return true;
+        }
+        return false;
+    }
+
+    // Outage reports from parallel requests: at most one line per bucket and kind every 15 s (the rest are counted).
+    private readonly Dictionary<string, (DateTime Last, int Suppressed)> _outageLog = new();
+    private volatile string? _networkCheck;
+
+    /// <summary>
+    /// An S3 outage line from <see cref="AmazonS3Lister"/> (waiting / recovered / gave up), rate-limited. Waiting is a DEGRADED
+    /// issue (the scan is paused on that request); a recovery is already a RECOVERED issue (MeteredLister) and a give-up ends
+    /// the scan as FAILED, so those two only go to the diagnostics log.
+    /// </summary>
+    private void ReportOutage(string side, string message)
+    {
+        string kind = message.Contains(" gave up ") ? "gave up" : message.Contains(" recovered ") ? "recovered" : "waiting";
+        string key = side + "|" + kind;
+        var now = DateTime.UtcNow;
+        int suppressed;
+        lock (_outageLog)
+        {
+            if (_outageLog.TryGetValue(key, out var prev) && now - prev.Last < TimeSpan.FromSeconds(15))
+            {
+                _outageLog[key] = (prev.Last, prev.Suppressed + 1);
+                return;
+            }
+            suppressed = _outageLog.TryGetValue(key, out var p) ? p.Suppressed : 0;
+            _outageLog[key] = (now, 0);
+        }
+        string text = $"{side} {message}{(suppressed > 0 ? $" (+{suppressed} similar from other parallel requests in the last 15 s)" : string.Empty)}";
+        if (kind == "waiting")
+            _issues.Add(IssueOutcome.Degraded, text + " The scan is paused on this request, not failed.");
+        else
+            _diag?.Log($"Outage retry: {text}");
+    }
+
     /// <summary>Writes a classified issue to the diagnostics log (same wording as the UI). A flood of identical outcomes is thinned out; the counts stay exact.</summary>
     private void LogIssue(IssueEntry entry, int countOfOutcome)
     {
@@ -1649,6 +1752,7 @@ public class BucketComparisonEngine
             ActivePartitions = Volatile.Read(ref _activePartitions),
             IsPaused = IsPaused,
             LatestStep = _latestStep,
+            NetworkCheck = _networkCheck,
             Planner = _plannerProgress,
             InFlight = _inFlight.Snapshot(),
             Partitions = partitionRows

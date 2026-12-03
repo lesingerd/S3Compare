@@ -1,0 +1,32 @@
+<Project>
+  <!--
+    The standalone S3 Compare tool's version. Scheme: 1.<pull request number>.<patch>, so a version maps to the
+    merged pull request that produced it. Bump it, and add a section to CHANGELOG.md, in every pull request.
+    The build also stamps the git commit (InformationalVersion "1.5.0+abc1234") and the build time, shown in the title bar and the
+    About window (the version badge in the header).
+  -->
+  <PropertyGroup>
+    <Version>1.5.0</Version>
+    <Product>S3Compare</Product>
+  </PropertyGroup>
+
+  <Target Name="S3CompareAppStampBuildInfo" BeforeTargets="GetAssemblyVersion;AddSourceRevisionToInformationalVersion" Condition="'$(SourceRevisionId)' == ''">
+    <Exec Command="git rev-parse --short HEAD" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" WorkingDirectory="$(MSBuildThisFileDirectory)">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_S3CompareCommit" />
+      <Output TaskParameter="ExitCode" PropertyName="_S3CompareGitExit" />
+    </Exec>
+    <Exec Command="git status --porcelain --untracked-files=no" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" WorkingDirectory="$(MSBuildThisFileDirectory)" Condition="'$(_S3CompareGitExit)' == '0'">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_S3CompareDirty" />
+    </Exec>
+    <PropertyGroup Condition="'$(_S3CompareGitExit)' == '0' And '$(_S3CompareCommit)' != ''">
+      <SourceRevisionId>$(_S3CompareCommit)</SourceRevisionId>
+      <SourceRevisionId Condition="'$(_S3CompareDirty)' != ''">$(_S3CompareCommit)-modified</SourceRevisionId>
+    </PropertyGroup>
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>BuildTimeUtc</_Parameter1>
+        <_Parameter2>$([System.DateTime]::UtcNow.ToString("yyyy-MM-dd HH:mm"))</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+</Project>
