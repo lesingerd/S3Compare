@@ -156,6 +156,8 @@ public class ComparisonStatistics
 
     // Diagnostics (screenshot-friendly panel and log)
     public string LatestStep { get; set; } = "-";
+    /// <summary>Last network path check (DNS, proxy, TCP, TLS and certificate per endpoint); null before the first one.</summary>
+    public string? NetworkCheck { get; set; }
     public PlannerProgress? Planner { get; set; }
     public ListRequestStats BucketAList { get; set; } = new();
     public ListRequestStats BucketBList { get; set; } = new();
@@ -333,6 +335,8 @@ public class ScanPerformanceOptions
     public const int DefaultMaxConcurrentContentChecks = 8;
     public const int DefaultMaxDiscoveryRequests = 500;
     public const int DefaultMaxPlanningSeconds = 60;
+    public const int DefaultTransientRetrySeconds = 120;
+    public const int TransientRetrySecondsLimit = 3600;
 
     /// <summary>
     /// Upper bound on MaxParallelPartitions x PrefetchPages. Each listing buffers up to PrefetchPages + 2 pages of 1,000
@@ -363,6 +367,13 @@ public class ScanPerformanceOptions
     /// from the boundaries found so far (still tiling the keyspace), so a slow endpoint cannot stall the scan start.
     /// </summary>
     public int MaxPlanningSeconds { get; set; } = DefaultMaxPlanningSeconds;
+
+    /// <summary>
+    /// Outage retry, in seconds (0 = off): when a scan LIST request still fails after its 3 quick tries with a network error,
+    /// timeout, throttling or 5xx, keep retrying it (back-off up to 30 s) for this long before the scan fails. The request is
+    /// paused meanwhile, so a short network or provider outage does not end a long scan.
+    /// </summary>
+    public int TransientRetrySeconds { get; set; } = DefaultTransientRetrySeconds;
 
     /// <summary>Folder levels the planner may list (0 = probes only). Not shown in the UI; tests lower it.</summary>
     public int MaxDiscoveryDepth { get; set; } = PartitionPlanner.MaxDiscoveryDepth;
@@ -399,6 +410,7 @@ public class ScanPerformanceOptions
         Check(errors, nameof(MaxConcurrentContentChecks), MaxConcurrentContentChecks, 1, 256);
         Check(errors, nameof(MaxDiscoveryRequests), MaxDiscoveryRequests, 0, 100_000);
         Check(errors, nameof(MaxPlanningSeconds), MaxPlanningSeconds, 0, 86_400);
+        Check(errors, nameof(TransientRetrySeconds), TransientRetrySeconds, 0, TransientRetrySecondsLimit);
         Check(errors, nameof(MaxDiscoveryDepth), MaxDiscoveryDepth, 0, 10);
         if (MaxParallelPartitions >= 1 && PrefetchPages >= 1 && (long)MaxParallelPartitions * PrefetchPages > MaxBufferedPagesPerBucket)
         {

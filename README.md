@@ -147,6 +147,7 @@ The UI is built so that a screenshot is enough to diagnose a slow or stalled sca
 | `MaxConcurrentContentChecks` | 8 | Full Data mode: object pairs downloaded at the same time across all partitions (1–256). |
 | `MaxDiscoveryRequests` | 500 | LIST budget for partition planning, both buckets together (0–100,000). `0` = no planning (one range). |
 | `MaxPlanningSeconds` | 60 | Time box for planning (0-86,400 s; **0 = unlimited**). When it is exceeded the planner stops sending requests and builds ranges from the candidates found so far, so a slow endpoint cannot delay the scan start indefinitely; the plan is coarser but still tiles the keyspace, so results are unaffected. Paused time does not count. |
+| `TransientRetrySeconds` | 120 | "Outage retry (s)": when a LIST request still fails after its 3 quick tries with a connection reset, timeout, throttling or 5xx, keep retrying it (back-off up to 30 s) for this long before the scan fails (0-3,600 s; **0 = off**). The scan pauses on that request meanwhile and shows it as DEGRADED. |
 | `EnableRangeSplitting` | on | Work stealing: idle workers split running ranges (see above). Checkbox **Split running ranges** in the UI. Speed only, never results. |
 
 Set them in the collapsible **🚀 Performance / Throttling** section under the options bar (each field has a tooltip). They are validated when you start a scan. They do not affect correctness, so a checkpoint can be resumed with different values (the saved partition plan is reused). The setting names are identical in the sister project S3CompareService.

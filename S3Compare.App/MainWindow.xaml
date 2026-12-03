@@ -309,6 +309,11 @@
                                 <Border Background="#0284C7" CornerRadius="4" Padding="5,1" Margin="8,0,0,0" VerticalAlignment="Center">
                                     <TextBlock Text="Wasabi &amp; S3 Optimized" FontSize="10" FontWeight="Bold" Foreground="White"/>
                                 </Border>
+                                <Border x:Name="VersionBadge" Background="#334155" CornerRadius="4" Padding="5,1" Margin="6,0,0,0" VerticalAlignment="Center"
+                                        BorderBrush="#64748B" BorderThickness="1" Cursor="Hand" MouseLeftButtonUp="VersionBadge_Click"
+                                        ToolTip="Version, git commit and build time. Click for the changes in this version and the full history.">
+                                    <TextBlock x:Name="VersionText" Text="v?" FontSize="10" FontWeight="Bold" Foreground="#E2E8F0"/>
+                                </Border>
                             </StackPanel>
                             <TextBlock Text="High-capacity, paged dual-stream comparison engine with lexicographical streaming merge for TB/PB scale datasets." 
                                        FontSize="11" Foreground="#94A3B8" Margin="0,2,0,0"/>
@@ -713,6 +718,10 @@
                                 <TextBlock Text="Planning time limit (s):" VerticalAlignment="Center" Foreground="#94A3B8" FontSize="11" Margin="0,0,4,0"/>
                                 <TextBox Text="{Binding MaxPlanningSeconds, UpdateSourceTrigger=PropertyChanged}"
                                          ToolTip="MaxPlanningSeconds (default 60, 0 = unlimited): planning time box. When exceeded the planner stops sending requests and builds key ranges from the boundaries found so far (fewer, larger ranges; the scan still covers every key). Time spent paused does not count."/>
+
+                                <TextBlock Text="Outage retry (s):" VerticalAlignment="Center" Foreground="#94A3B8" FontSize="11" Margin="0,0,4,0"/>
+                                <TextBox Text="{Binding TransientRetrySeconds, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="TransientRetrySeconds (default 120, 0-3600, 0 = off): when a LIST request still fails after its 3 quick tries with a connection reset, timeout, throttling or 5xx, keep retrying it (back-off up to 30 s) for this long before the scan fails. The scan pauses on that request meanwhile and shows it as DEGRADED, so a short network or provider outage does not end a long scan."/>
 
                                 <CheckBox IsChecked="{Binding EnableRangeSplitting}" Content="Split running ranges" VerticalAlignment="Center"
                                           Foreground="#94A3B8" FontSize="11" Margin="0,2,14,2" IsEnabled="{Binding CanEditConfig}"

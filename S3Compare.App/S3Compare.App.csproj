@@ -12,6 +12,7 @@
   <ItemGroup>
     <Resource Include="icon.ico" />
     <Resource Include="icon.png" />
+    <EmbeddedResource Include="..\CHANGELOG.md" LogicalName="S3Compare.CHANGELOG.md" Link="CHANGELOG.md" />
   </ItemGroup>
 
   <ItemGroup>

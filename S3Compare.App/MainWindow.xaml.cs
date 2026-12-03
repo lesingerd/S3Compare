@@ -13,6 +13,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        var build = BuildInfo.Current;
+        Title += $"  —  v{build.Version} ({build.Commit})";
+        VersionText.Text = $"v{build.Version}";
         Closing += OnWindowClosing;
         Loaded += async (s, e) =>
         {
@@ -21,6 +24,50 @@ public partial class MainWindow : Window
             await Task.Delay(2000);
             Topmost = false;
         };
+    }
+
+    /// <summary>About window: version, commit, build time, the changes in this version and the full history (from CHANGELOG.md).</summary>
+    private void VersionBadge_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        var build = BuildInfo.Current;
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"S3 Bucket Compare {build.Display}");
+        sb.AppendLine();
+        var current = Changelog.For(build.Version);
+        sb.AppendLine($"Changes in {build.Version}{(current != null && current.Date.Length > 0 ? $" ({current.Date})" : string.Empty)}:");
+        sb.AppendLine(current?.Changes ?? "  (no changelog section for this version)");
+        sb.AppendLine();
+        sb.AppendLine("History:");
+        foreach (var entry in Changelog.Entries.Where(c => c.Version != build.Version))
+        {
+            sb.AppendLine();
+            sb.AppendLine($"{entry.Version}{(entry.Date.Length > 0 ? $" - {entry.Date}" : string.Empty)}");
+            sb.AppendLine(entry.Changes);
+        }
+
+        var text = new System.Windows.Controls.TextBox
+        {
+            Text = sb.ToString().TrimEnd(),
+            IsReadOnly = true,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto,
+            FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+            FontSize = 12,
+            Padding = new Thickness(8),
+            Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0F, 0x17, 0x2A)),
+            Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE2, 0xE8, 0xF0)),
+            BorderThickness = new Thickness(0)
+        };
+        new Window
+        {
+            Title = $"About S3 Bucket Compare v{build.Version}",
+            Owner = this,
+            Width = 760,
+            Height = 520,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = text.Background,
+            Content = text
+        }.ShowDialog();
     }
 
     /// <summary>
