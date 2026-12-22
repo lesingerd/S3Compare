@@ -1075,15 +1075,21 @@
                         <ComboBox ItemsSource="{Binding FilterOptions}" SelectedItem="{Binding SelectedFilter, Mode=TwoWay}" Width="180"/>
                     </StackPanel>
 
+                    <Button DockPanel.Dock="Right" Content="📋 Copy Selected" Command="{Binding CopySelectedDifferencesCommand}" CommandParameter="{Binding SelectedItems, ElementName=DifferencesGrid}"
+                            Background="#334155" Padding="8,2" Margin="12,0,0,0" FontSize="11"
+                            ToolTip="Copies the selected rows, with a header line, as tab-separated text (pastes into Excel). Ctrl+click or Shift+click to select several rows; Ctrl+A selects all shown; Ctrl+C in the grid does the same. Export Report is not affected by the selection."/>
                     <TextBlock DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11" Foreground="#64748B"
                                Text="* Showing latest differences in memory; full report contains all differences."/>
                 </DockPanel>
 
                 <!-- DIFFERENCES DATAGRID -->
-                <DataGrid Grid.Row="4" ItemsSource="{Binding FilteredDifferences}" AutoGenerateColumns="False" IsReadOnly="True"
+                <DataGrid x:Name="DifferencesGrid" Grid.Row="4" ItemsSource="{Binding FilteredDifferences}" AutoGenerateColumns="False" IsReadOnly="True"
                           Background="#0F172A" RowBackground="#0F172A" AlternatingRowBackground="#172033"
                           Foreground="#F8FAFC" BorderBrush="#334155" GridLinesVisibility="Horizontal"
-                          HorizontalGridLinesBrush="#334155" HeadersVisibility="Column" SelectionMode="Single">
+                          HorizontalGridLinesBrush="#334155" HeadersVisibility="Column" SelectionMode="Extended">
+                    <DataGrid.InputBindings>
+                        <KeyBinding Key="C" Modifiers="Control" Command="{Binding CopySelectedDifferencesCommand}" CommandParameter="{Binding SelectedItems, ElementName=DifferencesGrid}"/>
+                    </DataGrid.InputBindings>
                     <DataGrid.ColumnHeaderStyle>
                         <Style TargetType="DataGridColumnHeader">
                             <Setter Property="Background" Value="#1E293B"/>
