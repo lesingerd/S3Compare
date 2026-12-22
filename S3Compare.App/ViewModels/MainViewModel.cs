@@ -104,6 +104,26 @@ public class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<ObjectDifference> Differences { get; } = new();
     public ICollectionView FilteredDifferences { get; }
 
+    /// <summary>
+    /// Copies the Differences Log rows selected in the grid (the command parameter is the grid's SelectedItems) to the
+    /// clipboard as tab-separated text with a header line, in the grid's order. Export Report is unaffected by the selection.
+    /// </summary>
+    private void CopySelectedDifferences(object? parameter)
+    {
+        if (parameter is not System.Collections.IList selected || selected.Count == 0) return;
+        var chosen = new HashSet<ObjectDifference>(selected.OfType<ObjectDifference>());
+        var rows = FilteredDifferences.OfType<ObjectDifference>().Where(chosen.Contains).ToList();
+        try
+        {
+            Clipboard.SetText(DifferenceClipboardFormatter.Format(rows));
+            StatusMessage = $"Copied {rows.Count:N0} row(s) with headers to the clipboard.";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Copy to clipboard failed: {ex.Message}";
+        }
+    }
+
     private string _selectedFilter = "All";
     public List<string> FilterOptions { get; } = new()
     {
@@ -128,6 +148,7 @@ public class MainViewModel : INotifyPropertyChanged
     public ICommand FetchBucketsACommand { get; }
     public ICommand FetchBucketsBCommand { get; }
     public ICommand ExportReportCommand { get; }
+    public ICommand CopySelectedDifferencesCommand { get; }
     public ICommand ClearResultsCommand { get; }
     public ICommand BrowseLiveReportPathCommand { get; }
 
@@ -150,6 +171,7 @@ public class MainViewModel : INotifyPropertyChanged
         FetchBucketsACommand = new RelayCommand(async () => await FetchBucketsAAsync(), () => !IsRunning && !IsFetchingBucketsA);
         FetchBucketsBCommand = new RelayCommand(async () => await FetchBucketsBAsync(), () => !IsRunning && !IsFetchingBucketsB);
         ExportReportCommand = new RelayCommand(async () => await ExportReportAsync(), () => (Differences.Count > 0 || Statistics.TotalDifferences > 0) && !IsRunning);
+        CopySelectedDifferencesCommand = new RelayCommand(CopySelectedDifferences, p => p is System.Collections.IList { Count: > 0 });
         ClearResultsCommand = new RelayCommand(ClearResults, () => !IsRunning);
         BrowseLiveReportPathCommand = new RelayCommand(BrowseLiveReportPath);
     }

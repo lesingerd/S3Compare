@@ -3,6 +3,11 @@
 Version scheme: `1.<pull request number>.<patch>`. Each section is shown in the About window (click the version badge in
 the header). Add a section (and bump `<Version>` in `Directory.Build.props`) with every pull request.
 
+## 1.6.0 - 2026-12-22
+- Differences Log: rows can be multi-selected (Ctrl+click, Shift+click, Ctrl+A). New "Copy Selected" button (and Ctrl+C
+  in the grid) copies the selected rows with a header line as tab-separated text, in grid order, so they paste into
+  Excel. Export Report is unchanged and still exports everything regardless of selection.
+
 ## 1.5.0 - 2026-12-03
 - Outage retry: a LIST request that still fails after its 3 quick tries with a connection reset, timeout, throttling or
   5xx is retried (back-off up to 30 s) for up to "Outage retry (s)" (new Performance setting, default 120, 0 = off)
